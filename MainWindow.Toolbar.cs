@@ -207,18 +207,19 @@ public partial class MainWindow
         brushes.Children.Add(brushMenu);
         Group("筆刷", brushes, 66);
 
-        const int columns = 7;
-        var shapes = Slots(columns, (PaintTools.Shapes.Length + columns - 1) / columns, 22, 22);
+        const int rows = 3;
+        int columns = (PaintTools.Shapes.Length + rows - 1) / rows;
+        var shapes = Slots(columns, rows, 22, 22);
         int i = 0;
         foreach (var shape in PaintTools.Shapes)
         {
-            var button = ActionButton(Icons.Shape(shape.Path), shape.Label, () => ChooseTool(shape.Tool), 23, 22);
+            var button = ActionButton(Icons.Shape(shape.Path), shape.Label, () => ChooseTool(shape.Tool), 22, 22);
             toolButtons[shape.Tool] = button;
             Place(shapes, button, i % columns, i / columns);
             i++;
         }
         var gallery = H(7);
-        gallery.Children.Add(new Border { Child = new ScrollViewer { Content = shapes, Height = 67, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto }, BorderBrush = Brush.Parse("#D9DBD6"), BorderThickness = new Thickness(1),
+        gallery.Children.Add(new Border { Child = shapes, BorderBrush = Brush.Parse("#D9DBD6"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5), Padding = new Thickness(4, 1) });
         var shapeSettings = new StackPanel();
         var edge = IconButton("stroke", "形狀外框", () => { }, 36, 32);

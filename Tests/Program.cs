@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -98,6 +99,17 @@ internal static class Program
             window.KeyReleaseQwerty(key, mods);
         }
         var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        var ribbonButtons = window.FindControl<StackPanel>("Ribbon")!.GetVisualDescendants().OfType<Button>().ToList();
+        foreach (var shape in PaintTools.Shapes)
+        {
+            var button = ribbonButtons.Single(b => AutomationProperties.GetName(b) == shape.Label);
+            var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(center);
+            window.MouseDown(center, MouseButton.Left);
+            window.MouseUp(center, MouseButton.Left);
+            Check(paper.Tool == shape.Tool, $"select {shape.Tool} from the visible gallery");
+        }
+        Keypress(PhysicalKey.B);
         Stroke(At(20, 30), At(80, 30));
         Check(window.Title!.StartsWith('*'), "pointer stroke changes document");
         Keypress(PhysicalKey.Z, mod);
