@@ -1,5 +1,5 @@
 using Avalonia.Platform.Storage;
-using ImageMagick;
+using BitMiracle.LibTiff.Classic;
 using SkiaSharp;
 
 namespace MiniPaint.Drawing;
@@ -26,24 +26,53 @@ internal sealed class ImageFormat(string label, string extensions, string mime, 
     public void Encode(SKBitmap pixels, Stream output)
     {
         if (Bits > 0) { BitmapWriter.Write(pixels, output, Bits); return; }
-        using var data = SKImage.FromBitmap(pixels);
-        using var raw = data.Encode(SKEncodedImageFormat.Png, 100);
-        using var stream = raw.AsStream();
-        using var image = new MagickImage(stream);
-        image.Write(output, this == Gif ? MagickFormat.Gif : MagickFormat.Tiff);
+        if (this == Gif) { GifWriter.Write(pixels, output); return; }
+        using var tiff = BitMiracle.LibTiff.Classic.Tiff.ClientOpen("image", "w", output, new LeaveOpenTiffStream()) ?? throw new IOException("無法建立 TIFF。");
+        tiff.SetField(TiffTag.IMAGEWIDTH, pixels.Width);
+        tiff.SetField(TiffTag.IMAGELENGTH, pixels.Height);
+        tiff.SetField(TiffTag.SAMPLESPERPIXEL, 4);
+        tiff.SetField(TiffTag.BITSPERSAMPLE, 8);
+        tiff.SetField(TiffTag.EXTRASAMPLES, 1, new short[] { (short)ExtraSample.UNASSALPHA });
+        tiff.SetField(TiffTag.PHOTOMETRIC, Photometric.RGB);
+        tiff.SetField(TiffTag.PLANARCONFIG, PlanarConfig.CONTIG);
+        tiff.SetField(TiffTag.COMPRESSION, Compression.LZW);
+        tiff.SetField(TiffTag.ROWSPERSTRIP, tiff.DefaultStripSize(0));
+        var row = new byte[pixels.Width * 4];
+        for (int y = 0; y < pixels.Height; y++)
+        {
+            for (int x = 0; x < pixels.Width; x++)
+            {
+                var c = pixels.GetPixel(x,y);
+                row[x*4] = c.Red; row[x*4+1] = c.Green; row[x*4+2] = c.Blue; row[x*4+3] = c.Alpha;
+            }
+            if (!tiff.WriteScanline(row,y)) throw new IOException("TIFF 寫入失敗。");
+        }
+        if (!tiff.WriteDirectory()) throw new IOException("TIFF 寫入失敗。");
+    }
+
+    private sealed class LeaveOpenTiffStream : TiffStream
+    {
+        public override void Close(object clientData) { }
     }
 
     public static SKBitmap DecodeTiff(Stream input)
     {
         using var buffered = new MemoryStream();
         if (!input.CanSeek) { input.CopyTo(buffered); buffered.Position = 0; input = buffered; }
-        var info = new MagickImageInfo(input);
-        if (!PaintDocument.ValidSize((int)info.Width, (int)info.Height)) throw new InvalidDataException("影像尺寸太大。");
-        input.Position = 0;
-        using var image = new MagickImage(input, new MagickReadSettings { Format = MagickFormat.Tiff, FrameIndex = 0, FrameCount = 1 });
-        using var png = new MemoryStream();
-        image.Write(png, MagickFormat.Png);
-        png.Position = 0;
-        return PaintFiles.Decode(png);
+        using var tiff = BitMiracle.LibTiff.Classic.Tiff.ClientOpen("image", "r", input, new LeaveOpenTiffStream()) ?? throw new InvalidDataException("無法讀取 TIFF。");
+        int w = tiff.GetField(TiffTag.IMAGEWIDTH)[0].ToInt(), h = tiff.GetField(TiffTag.IMAGELENGTH)[0].ToInt();
+        if (!PaintDocument.ValidSize(w,h)) throw new InvalidDataException("影像尺寸太大。");
+        var rgba = new int[w*h];
+        if (!tiff.ReadRGBAImageOriented(w,h,rgba,Orientation.TOPLEFT,true)) throw new InvalidDataException("TIFF 解碼失敗。");
+        var bitmap = PaintDocument.Bitmap(w,h,SKColors.Transparent);
+        using var pixmap = bitmap.PeekPixels();
+        var dest = pixmap.GetPixelSpan<uint>();
+        for (int i=0; i<rgba.Length; i++)
+        {
+            uint c = (uint)rgba[i];
+            dest[i] = (c & 0xff00ff00u) | ((c & 255) << 16) | ((c >> 16) & 255);
+        }
+        bitmap.NotifyPixelsChanged();
+        return bitmap;
     }
 }
