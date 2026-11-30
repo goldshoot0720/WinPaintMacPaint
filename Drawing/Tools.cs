@@ -1,5 +1,4 @@
 using SkiaSharp;
-using System.Text;
 
 namespace MiniPaint.Drawing;
 
@@ -52,16 +51,24 @@ internal static class PaintTools
 
     public static void DrawShape(SKCanvas canvas, Tool tool, SKPoint a, SKPoint b, SKPaint paint, bool fill)
     {
+        using var path = ShapePath(tool, a, b);
+        paint.Style = fill && tool is not (Tool.Line or Tool.Curve) ? SKPaintStyle.StrokeAndFill : SKPaintStyle.Stroke;
+        canvas.DrawPath(path, paint);
+    }
+
+    public static SKPath ShapePath(Tool tool, SKPoint a, SKPoint b)
+    {
         if (tool == Tool.Line)
         {
-            canvas.DrawLine(a, b, paint);
-            return;
+            var line = new SKPath();
+            line.MoveTo(a);
+            line.LineTo(b);
+            return line;
         }
         var box = new SKRect(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
-        using var path = SKPath.ParseSvgPathData(Shapes.First(s => s.Tool == tool).Path);
+        var path = SKPath.ParseSvgPathData(Shapes.First(s => s.Tool == tool).Path);
         path.Transform(SKMatrix.CreateScaleTranslation(box.Width / 20, box.Height / 20, box.Left, box.Top));
-        paint.Style = fill && tool != Tool.Curve ? SKPaintStyle.StrokeAndFill : SKPaintStyle.Stroke;
-        canvas.DrawPath(path, paint);
+        return path;
     }
 
     public static bool Flood(SKBitmap bitmap, int x, int y, SKColor color)
@@ -104,25 +111,6 @@ internal static class PaintTools
             bool match = pixels[i] == target;
             if (match && !inRun) seeds.Push(i);
             inRun = match;
-        }
-    }
-
-    public static void DrawText(SKCanvas canvas, SKPoint topLeft, string text, float size, SKColor color)
-    {
-        using var paint = new SKPaint { Color = color, IsAntialias = true, TextSize = size };
-        float y = topLeft.Y + size;
-        foreach (var line in text.Replace("\r", "").Split('\n'))
-        {
-            float x = topLeft.X;
-            foreach (var rune in line.EnumerateRunes())
-            {
-                using var face = SKFontManager.Default.MatchCharacter(rune.Value);
-                paint.Typeface = face ?? SKTypeface.Default;
-                var glyph = rune.ToString();
-                canvas.DrawText(glyph, x, y, paint);
-                x += paint.MeasureText(glyph);
-            }
-            y += size * 1.3f;
         }
     }
 }

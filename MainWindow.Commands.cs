@@ -120,6 +120,7 @@ public partial class MainWindow
 
     private void Flip(bool vertical)
     {
+        EndText(true);
         paper.Cancel(); paper.ClearSelection();
         document.Transform(document.Width, document.Height, (c, b) =>
         {

@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 using MiniPaint.Drawing;
 using SkiaSharp;
 
@@ -88,22 +87,6 @@ internal static class Dialogs
             else { error.Text = "尺寸超過可編輯範圍，請縮小寬度或高度。"; error.IsVisible = true; }
         }, true);
         return await window.ShowDialog<(int, int)?>(owner);
-    }
-
-    public static async Task<(string Text, float Size)?> Text(Window owner, float initial)
-    {
-        var (window, body, row) = Create("插入文字", 400);
-        var text = new TextBox { AcceptsReturn = true, MinHeight = 85, Watermark = "輸入文字", TextWrapping = TextWrapping.Wrap };
-        var size = new NumericUpDown { Value = (decimal)initial, Minimum = 6, Maximum = 400, FormatString = "0", Increment = 1,
-            Width = 105, HorizontalAlignment = HorizontalAlignment.Left };
-        body.Children.Add(text);
-        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
-            Children = { new TextBlock { Text = "字級（像素）", VerticalAlignment = VerticalAlignment.Center }, size } });
-        body.Children.Add(row);
-        Button(row, "取消", () => window.Close(null));
-        Button(row, "插入", () => { if (!string.IsNullOrWhiteSpace(text.Text)) window.Close((text.Text, (float)(size.Value ?? 24))); }, true);
-        window.Opened += (_, _) => Dispatcher.UIThread.Post(() => text.Focus());
-        return await window.ShowDialog<(string, float)?>(owner);
     }
 
     public static async Task<SKColor?> Color(Window owner, SKColor initial)

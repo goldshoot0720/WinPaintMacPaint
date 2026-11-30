@@ -222,10 +222,15 @@ public partial class MainWindow
         gallery.Children.Add(new Border { Child = shapes, BorderBrush = Brush.Parse("#D9DBD6"), BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5), Padding = new Thickness(4, 1) });
         var shapeSettings = new StackPanel();
+        void SetShapeFill(bool value)
+        {
+            paper.FillShapes = value;
+            if (paper.CanFillShape) paper.StyleShape(!value || paper.ShapeHasOutline, value);
+        }
         var edge = IconButton("stroke", "形狀外框", () => { }, 36, 32);
-        Flyout(edge, Item("只有外框", () => paper.FillShapes = false), Item("實心形狀", () => paper.FillShapes = true));
+        Flyout(edge, Item("只有外框", () => SetShapeFill(false)), Item("實心形狀", () => SetShapeFill(true)));
         var fill = IconButton("bucket", "形狀填滿", () => { }, 36, 32);
-        Flyout(fill, Item("不填滿", () => paper.FillShapes = false), Item("使用繪圖色彩填滿", () => paper.FillShapes = true));
+        Flyout(fill, Item("不填滿", () => SetShapeFill(false)), Item("使用繪圖色彩填滿", () => SetShapeFill(true)));
         shapeSettings.Children.Add(edge); shapeSettings.Children.Add(fill);
         gallery.Children.Add(shapeSettings);
         var widths = IconButton("width", "畫線粗細", () => { }, 38, 42);
@@ -261,7 +266,7 @@ public partial class MainWindow
             b.Click += (_, _) =>
             {
                 if (b.Tag is SKColor pick) SetColor(pick, secondarySlot);
-                else Run(() => CustomColor(b));
+                else Run(() => CustomColor(b), commitText: false);
             };
             if (!c.HasValue) customSwatches.Add(b);
             Place(colors, b, i % 10, i / 10);
@@ -275,7 +280,7 @@ public partial class MainWindow
         wheel.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6),
             Background = Brushes.White, BorderThickness = new Thickness(1), BorderBrush = Brushes.Gray,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = Icons.Make("plus", 8) });
-        palette.Children.Add(ActionButton(wheel, "編輯色彩", () => Run(() => CustomColor(null)), 36, 36));
+        palette.Children.Add(ActionButton(wheel, "編輯色彩", () => Run(() => CustomColor(null), commitText: false), 36, 36));
         return palette;
     }
 
@@ -294,6 +299,8 @@ public partial class MainWindow
     {
         if (secondary) paper.Secondary = color; else paper.Primary = color;
         (secondary ? bg : fg).Content = Dot(color, 23);
+        FormatText();
+        textEditor?.FocusInput();
     }
 
     private async Task CustomColor(Button? slot)
@@ -327,7 +334,7 @@ public partial class MainWindow
             Grid.SetRow(panel, index); Rail.Children.Add(panel);
         }
         Add(0, "width", "筆畫粗細", 1, 256, 4, x => { paper.Thickness = (float)x; Notice.Text = $"筆畫粗細 {x:0} px"; });
-        Add(1, "opacity", "不透明度", 1, 100, 100, x => paper.OpacityPercent = x);
+        Add(1, "opacity", "不透明度", 1, 100, 100, x => { paper.OpacityPercent = x; FormatText(); });
     }
 
     private void BuildStatus()
@@ -356,6 +363,7 @@ public partial class MainWindow
     {
         fitMode = fitting;
         paper.Zoom = value;
+        textEditor?.SetZoom(paper.Zoom);
         syncingZoom = true;
         zoomSlider.Value = Math.Log2(paper.Zoom);
         syncingZoom = false;
@@ -386,15 +394,15 @@ public partial class MainWindow
             int index = i;
             var layer = document.Layers[i];
             var row = new Grid { ColumnDefinitions = new("*,32") };
-            var select = ActionButton(SmallText(layer.Name), layer.Name, () => { paper.ClearSelection(); document.Select(index); }, 125, 32);
+            var select = ActionButton(SmallText(layer.Name), layer.Name, () => { EndText(true); paper.ClearSelection(); document.Select(index); }, 125, 32);
             select.Classes.Set("selected", i == document.ActiveIndex); row.Children.Add(select);
             var eye = IconButton(layer.Visible ? "eye" : "hidden", layer.Visible ? "隱藏圖層" : "顯示圖層",
-                () => document.ToggleLayer(index));
+                () => { EndText(true); document.ToggleLayer(index); });
             Grid.SetColumn(eye, 1); row.Children.Add(eye); LayerList.Children.Add(row);
         }
         void Command(string icon, string label, Action action, bool enabled)
         {
-            var button = IconButton(icon, label, action);
+            var button = IconButton(icon, label, () => { EndText(true); action(); });
             button.IsEnabled = enabled; LayerCommands.Children.Add(button);
         }
         Command("plus", "新增圖層", document.AddLayer, document.CanAdd);

@@ -17,7 +17,6 @@ public partial class MainWindow : Window
     private readonly PaintSurface paper;
     private IStorageFile? currentFile;
     private bool busy, closingApproved, fitMode = true;
-    private float textSize = 28;
     private static readonly FilePickerFileType ProjectType = new("小畫家專案") { Patterns = ["*.wpaint"] };
     private ImageFormat? savedFormat;
 
@@ -28,9 +27,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         paper = new PaintSurface(document) { HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center };
-        PaperHost.Children.Add(paper);
+        PaperLayer.Children.Insert(0, paper);
         BuildRibbon();
         BuildMenus();
+        BuildCanvasMenu();
+        BuildTextBar();
         MenuBar.PointerEntered += (_, _) => { if (autoHide) RibbonBorder.IsVisible = true; };
         WorkArea.PointerEntered += (_, _) => { if (autoHide) RibbonBorder.IsVisible = false; };
         BuildRail();
@@ -45,15 +46,7 @@ public partial class MainWindow : Window
             SetColor(color, secondary);
             ChooseTool(Tool.Brush);
         };
-        paper.TextRequested += (point, color) => Run(async () =>
-        {
-            var result = await Dialogs.Text(this, textSize);
-            if (result is not { } entry) return;
-            textSize = entry.Size;
-            var bitmap = document.Active.Pixels.Copy();
-            using (var canvas = new SKCanvas(bitmap)) PaintTools.DrawText(canvas, point, entry.Text, textSize, color);
-            document.ReplaceActive(bitmap);
-        });
+        paper.TextRequested += StartText;
         paper.Message += message => Notice.Text = message;
         document.Changed += Refresh;
         WorkArea.SizeChanged += (_, _) =>
@@ -88,14 +81,18 @@ public partial class MainWindow : Window
     private void RefreshSelection()
     {
         var rect = paper.Selection;
-        selectionSize.Text = rect is { } r ? $"{r.Width} × {r.Height} 像素" : "";
-        cropButton.IsEnabled = invertItem.IsEnabled = deleteItem.IsEnabled = rect.HasValue;
+        selectionSize.Text = paper.EditBounds is { } r ? $"{r.Width:0} × {r.Height:0} 像素" : "";
+        cropButton.IsEnabled = invertItem.IsEnabled = rect.HasValue;
+        deleteItem.IsEnabled = rect.HasValue || paper.HasShape;
     }
 
     private void ChooseTool(Tool tool)
     {
+        EndText(true);
+        TextBar.IsVisible = tool == Tool.Text;
         paper.Cancel();
         if (tool != Tool.Select) paper.ClearSelection();
+        else paper.FinishShape();
         paper.Tool = tool;
         foreach (var (id, button) in toolButtons)
             button.Classes.Set("selected", id == tool);
@@ -104,21 +101,22 @@ public partial class MainWindow : Window
 
     private void Undo(bool redo = false)
     {
+        EndText(true);
         paper.Cancel();
         paper.ClearSelection();
         if (redo) document.Redo(); else document.Undo();
     }
 
-    private void Run(Func<Task> work)
+    private void Run(Func<Task> work, bool commitText = true)
     {
-        if (!busy) _ = Guard(work);
+        if (!busy) _ = Guard(work, commitText);
     }
 
-    private async Task Guard(Func<Task> work)
+    private async Task Guard(Func<Task> work, bool commitText)
     {
         busy = true;
         paper.Cancel();
-        try { await work(); }
+        try { if (commitText) EndText(true); await work(); }
         catch (Exception ex) { await Dialogs.Error(this, "操作未完成", ex.Message); }
         finally { busy = false; }
     }
@@ -132,6 +130,7 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        EndText(true);
         if (closingApproved || (!busy && !document.Dirty)) return;
         e.Cancel = true;
         Run(async () =>
@@ -282,6 +281,14 @@ public partial class MainWindow : Window
         if (busy) return;
         bool command = e.KeyModifiers.HasFlag(OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control);
         bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (textEditor?.IsKeyboardFocusWithin == true || TextBar.IsKeyboardFocusWithin)
+        {
+            if (e.Key == Key.Escape || command && e.Key == Key.Enter)
+            {
+                EndText(e.Key != Key.Escape); paper.Focus(); e.Handled = true;
+            }
+            if (!command || e.Key is not (Key.S or Key.N or Key.O)) return;
+        }
         if (command)
         {
             switch (e.Key)
@@ -292,6 +299,8 @@ public partial class MainWindow : Window
                 case Key.R: ToggleGuides(true); break;
                 case Key.G: ToggleGuides(false); break;
                 case Key.E: Run(ResizeImage); break;
+                case Key.W: Run(ResizeTarget); break;
+                case Key.I when shift: paper.InvertColors(); break;
                 case Key.V: Run(PasteImage); break;
                 case Key.C: Run(() => CopySelection(false, shift)); break;
                 case Key.X: Run(() => CopySelection(true)); break;

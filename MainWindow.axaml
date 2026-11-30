@@ -6,7 +6,7 @@
     <GridLength x:Key="SliderPostContentMargin">6</GridLength>
     <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
   </Window.Resources>
-  <Grid RowDefinitions="36,Auto,*,Auto">
+  <Grid RowDefinitions="36,Auto,Auto,*,Auto">
     <Grid.Background>
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,72%">
         <GradientStop Offset="0" Color="#E5F7F8"/>
@@ -28,11 +28,30 @@
         <StackPanel Name="Ribbon" Orientation="Horizontal" Height="105" Margin="5,0,8,0"/>
       </ScrollViewer>
     </Border>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+    <ScrollViewer Name="TextBar" Grid.Row="2" IsVisible="False" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+      <Border Background="#FEFCFA" CornerRadius="6" Margin="4,3" Padding="10,5" HorizontalAlignment="Center"
+              BorderBrush="#DEDCD6" BorderThickness="1">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ComboBox Name="TextFont" Width="176" AutomationProperties.Name="字型" ToolTip.Tip="字型"/>
+          <NumericUpDown Name="FontPoints" Width="68" Minimum="1" Maximum="300" Value="11" Increment="1" ShowButtonSpinner="False"
+                         FormatString="0.##" AutomationProperties.Name="字級（點）" ToolTip.Tip="字級（點）"/>
+          <ToggleButton Name="TextBold" Content="B" FontWeight="Bold" ToolTip.Tip="粗體" AutomationProperties.Name="粗體"/>
+          <ToggleButton Name="TextItalic" Content="I" FontStyle="Italic" ToolTip.Tip="斜體" AutomationProperties.Name="斜體"/>
+          <ToggleButton Name="TextUnderline" ToolTip.Tip="底線" AutomationProperties.Name="底線"><TextBlock Text="U" TextDecorations="Underline"/></ToggleButton>
+          <ToggleButton Name="TextStrike" ToolTip.Tip="刪除線" AutomationProperties.Name="刪除線"><TextBlock Text="S" TextDecorations="Strikethrough"/></ToggleButton>
+          <StackPanel Name="TextAlignments" Orientation="Horizontal" Spacing="2"/>
+          <CheckBox Name="TextBackground" Content="背景填滿" Margin="6,0,2,0"/>
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
       <Grid Name="WorkArea" ClipToBounds="True">
         <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-          <Grid Name="PaperHost" Margin="7">
+          <Grid Name="PaperHost" Margin="7" Background="Transparent">
+            <Grid Name="PaperLayer" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Canvas Name="TextOverlay" ClipToBounds="True"/>
+            </Grid>
           </Grid>
         </ScrollViewer>
         <Grid Name="Rail" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -47,7 +66,7 @@
         </Grid>
       </Border>
     </Grid>
-    <Border Name="StatusBar" Grid.Row="3" Height="36" Background="#55F7FBFB" BorderBrush="#207F8585" BorderThickness="0,1,0,0">
+    <Border Name="StatusBar" Grid.Row="4" Height="36" Background="#55F7FBFB" BorderBrush="#207F8585" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="9,0,9,0">
         <StackPanel Name="Coordinates" Orientation="Horizontal" Width="117" Spacing="8" VerticalAlignment="Center"/>
         <StackPanel Name="SelectionStatus" Grid.Column="1" Width="120" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center"/>

@@ -11,7 +11,7 @@ namespace MiniPaint.UI;
 
 internal sealed partial class PaintSurface : Control, IDisposable
 {
-    private const int Edge = 5;
+    internal const int Edge = 5;
     private static readonly IPen EdgePen = new Pen(Brush.Parse("#CBCBC4"), 1);
     private static readonly IPen SelectPen = new Pen(Brush.Parse("#1265A5"), 1, new DashStyle([4, 3], 0));
     private readonly SKPaint checker;
@@ -22,6 +22,8 @@ internal sealed partial class PaintSurface : Control, IDisposable
     private SKPath? path;
     private SKPoint start, last;
     private IPointer? pointer;
+    private Point? pendingRightPress;
+    private bool rightGesture;
     private (int X, int Y)? handle;
     private SKRectI? movingFrom;
     private SKColor ink;
@@ -40,7 +42,7 @@ internal sealed partial class PaintSurface : Control, IDisposable
     public event Action? SelectionChanged;
     public event Action<SKColor, bool>? Picked;
     public event Action<int>? ZoomStep;
-    public event Action<SKPoint, SKColor>? TextRequested;
+    public event Action<SKRectI, bool>? TextRequested;
     public event Action<string>? Message;
 
     public PaintSurface(PaintDocument document)
@@ -81,6 +83,8 @@ internal sealed partial class PaintSurface : Control, IDisposable
 
     private void RefreshDocument()
     {
+        if (editableShape != null && (editableShape.LayerPixels != doc.Active.Pixels || !doc.Active.Visible))
+            FinishShape();
         Width = doc.Width * zoom + Edge * 2;
         Height = doc.Height * zoom + Edge * 2;
         imageDirty = true;
@@ -119,6 +123,12 @@ internal sealed partial class PaintSurface : Control, IDisposable
         using (context.PushClip(border)) context.DrawImage(display!, area);
         context.DrawRectangle(null, EdgePen, border.Inflate(0.5));
         DrawGuides(context, area);
+        DrawShapeHandles(context);
+        if (Tool == Tool.Text && pointer != null && !pendingRightPress.HasValue && handle == null)
+        {
+            var box = DragBox();
+            Outline(context, new Rect(Edge + box.Left*zoom, Edge + box.Top*zoom, box.Width*zoom, box.Height*zoom));
+        }
         if (selectionPath != null)
             DrawSelectionOutline(context);
         else if (Selection is { } select)
@@ -173,33 +183,50 @@ internal sealed partial class PaintSurface : Control, IDisposable
         if (pointer != null || (!props.IsLeftButtonPressed && !props.IsRightButtonPressed)) return;
         Focus();
         var p = e.GetPosition(this);
+        rightGesture = props.IsRightButtonPressed;
+        if (rightGesture) pendingRightPress = p;
+        else if (!BeginGesture(p, false)) return;
+        pointer = e.Pointer;
+        pointer.Capture(this);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    private bool BeginGesture(Point p, bool right)
+    {
         start = last = Pixel(p);
-        bool right = props.IsRightButtonPressed;
+        if (!right && editableShape is { } shape && HitShape(start) is { } hit)
+        {
+            shapeHandle = hit;
+            originalGeometry = new SKPath(shape.Geometry);
+            return true;
+        }
+        FinishShape();
         var selected = right ? Secondary : Primary;
         ink = selected.WithAlpha((byte)Math.Round(selected.Alpha * OpacityPercent / 100));
         handle = HitHandle(p);
         if (handle == null)
         {
-            if (start.X < 0 || start.Y < 0 || start.X >= doc.Width || start.Y >= doc.Height) return;
-            if (Tool == Tool.Zoom) { ZoomStep?.Invoke(right ? -1 : 1); return; }
+            if (start.X < 0 || start.Y < 0 || start.X >= doc.Width || start.Y >= doc.Height) return false;
+            if (Tool == Tool.Zoom) { ZoomStep?.Invoke(right ? -1 : 1); return false; }
             if (Tool == Tool.Picker)
             {
                 using var flat = doc.Flatten(SKColors.Transparent);
                 Picked?.Invoke(flat.GetPixel(X(start), Y(start)), right);
-                return;
+                return false;
             }
             if (Tool != Tool.Select && !doc.Active.Visible)
             {
                 Message?.Invoke("請先顯示目前圖層再繪製。");
-                return;
+                return false;
             }
-            if (Tool == Tool.Text) { TextRequested?.Invoke(start, ink); return; }
+            if (Tool == Tool.Text) return true;
             if (Tool == Tool.Bucket)
             {
                 var bitmap = doc.Active.Pixels.Copy();
                 if (PaintTools.Flood(bitmap, X(start), Y(start), ink)) doc.ReplaceActive(bitmap);
                 else bitmap.Dispose();
-                return;
+                return false;
             }
             if (Tool == Tool.Select)
             {
@@ -219,10 +246,7 @@ internal sealed partial class PaintSurface : Control, IDisposable
                 DrawPreview();
             }
         }
-        pointer = e.Pointer;
-        pointer.Capture(this);
-        e.Handled = true;
-        InvalidateVisual();
+        return true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -236,8 +260,12 @@ internal sealed partial class PaintSurface : Control, IDisposable
             if (pointer == null)
             {
                 var h = HitHandle(p);
+                var shapeHit = HitShape(pixel);
                 var kind = h switch
                 {
+                    _ when shapeHit == MoveShape => StandardCursorType.SizeAll,
+                    _ when shapeHit == RotateShape => StandardCursorType.Hand,
+                    _ when shapeHit.HasValue => StandardCursorType.Cross,
                     { X: 0 } => StandardCursorType.SizeNorthSouth,
                     { Y: 0 } => StandardCursorType.SizeWestEast,
                     { } when h.Value.X == h.Value.Y => StandardCursorType.TopLeftCorner,
@@ -250,12 +278,23 @@ internal sealed partial class PaintSurface : Control, IDisposable
             }
             return;
         }
-        UpdateDrag(pixel, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        ContinueGesture(p, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+    }
+
+    private void ContinueGesture(Point position, bool constrain)
+    {
+        if (pendingRightPress is { } press)
+        {
+            if (Math.Abs(position.X - press.X) < 4 && Math.Abs(position.Y - press.Y) < 4) return;
+            pendingRightPress = null;
+            if (!BeginGesture(press, true)) { Cancel(); return; }
+        }
+        UpdateDrag(Pixel(position), constrain);
     }
 
     private void UpdateDrag(SKPoint point, bool constrain)
     {
-        if (constrain && Tool >= Tool.Line)
+        if (constrain && Tool >= Tool.Line && originalGeometry == null)
         {
             float dx = point.X - start.X, dy = point.Y - start.Y;
             if (Tool == Tool.Line)
@@ -272,7 +311,8 @@ internal sealed partial class PaintSurface : Control, IDisposable
         }
         if (point == last) return;
         last = point;
-        if (handle != null)
+        if (originalGeometry != null) DragShape(point);
+        else if (handle != null)
         {
             var size = ResizeBounds();
             CanvasSizeChanged?.Invoke(size.Width, size.Height);
@@ -355,9 +395,31 @@ internal sealed partial class PaintSurface : Control, IDisposable
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (pointer != e.Pointer) return;
-        UpdateDrag(Pixel(e.GetPosition(this)), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-        if (handle != null)
+        if (pointer != e.Pointer || e.InitialPressMouseButton != (rightGesture ? MouseButton.Right : MouseButton.Left)) return;
+        var position = e.GetPosition(this);
+        ContinueGesture(position, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        e.Handled = true;
+        if (pointer == null) return;
+        if (pendingRightPress.HasValue)
+        {
+            Cancel();
+            PrepareContextTarget(Pixel(position));
+            ContextMenu?.Open(this);
+            return;
+        }
+        if (originalGeometry != null)
+        {
+            originalGeometry.Dispose();
+            originalGeometry = null;
+            if (preview != null)
+            {
+                var edited = preview;
+                preview = null;
+                editableShape!.LayerPixels = edited;
+                doc.ReplaceActive(edited);
+            }
+        }
+        else if (handle != null)
         {
             var bounds = ResizeBounds();
             if (PaintDocument.ValidSize(bounds.Width, bounds.Height, doc.Layers.Count))
@@ -381,10 +443,19 @@ internal sealed partial class PaintSurface : Control, IDisposable
             }
             else Message?.Invoke("畫布尺寸超過可編輯範圍。");
         }
-        else if (preview != null && (movingFrom == null || movingFrom != Selection))
+        else if (Tool == Tool.Text)
+        {
+            var area = DragBox();
+            Cancel();
+            TextRequested?.Invoke(area, rightGesture);
+            return;
+        }
+        else if (preview != null && (movingFrom == null || movingFrom != Selection) &&
+            (Tool < Tool.Line || SKPoint.Distance(start,last) * zoom >= 2))
         {
             var finished = preview;
             preview = null;
+            if (Tool >= Tool.Line) RememberShape(finished);
             doc.ReplaceActive(finished);
         }
         if (selectionPath != null && movingFrom is { } previous && Selection is { } destination)
@@ -404,7 +475,19 @@ internal sealed partial class PaintSurface : Control, IDisposable
     {
         var captured = pointer;
         pointer = null;
+        pendingRightPress = null;
         captured?.Capture(null);
+        if (originalGeometry != null)
+        {
+            if (editableShape is { } shape)
+            {
+                shape.Geometry.Dispose();
+                shape.Geometry = originalGeometry;
+            }
+            else originalGeometry.Dispose();
+            originalGeometry = null;
+            SelectionChanged?.Invoke();
+        }
         preview?.Dispose(); preview = null;
         path?.Dispose(); path = null;
         movePixels?.Dispose(); movePixels = null;
@@ -417,6 +500,7 @@ internal sealed partial class PaintSurface : Control, IDisposable
 
     public void ClearSelection()
     {
+        FinishShape();
         selectionPath?.Dispose(); selectionPath = null;
         Selection = null;
         SelectionChanged?.Invoke();
@@ -435,6 +519,13 @@ internal sealed partial class PaintSurface : Control, IDisposable
 
     public void DeleteSelection()
     {
+        if (editableShape is { } shape)
+        {
+            var restored = shape.Background.Copy();
+            FinishShape();
+            doc.ReplaceActive(restored);
+            return;
+        }
         if (Selection is not { } area || !doc.Active.Visible) return;
         var bitmap = doc.Active.Pixels.Copy();
         using (var canvas = new SKCanvas(bitmap))
@@ -447,6 +538,7 @@ internal sealed partial class PaintSurface : Control, IDisposable
     public void Dispose()
     {
         Cancel();
+        FinishShape();
         doc.Changed -= RefreshDocument;
         display?.Dispose();
         checker.Dispose(); selectionPath?.Dispose();
