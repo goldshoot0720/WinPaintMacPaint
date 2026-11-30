@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=MiniPaint
+Name[zh_TW]=小畫家
+Exec=/opt/minipaint/MiniPaint
+Icon=minipaint
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+StartupNotify=true

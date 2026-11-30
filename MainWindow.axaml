@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MiniPaint.MainWindow" Width="1360" Height="860" MinWidth="600" MinHeight="430"
+        Title="未命名 - 小畫家" Icon="/Assets/Paint.ico" WindowState="Maximized" FontSize="13">
+  <Window.Resources>
+    <GridLength x:Key="SliderPreContentMargin">6</GridLength>
+    <GridLength x:Key="SliderPostContentMargin">6</GridLength>
+    <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+  </Window.Resources>
+  <Grid RowDefinitions="36,Auto,*,Auto">
+    <Grid.Background>
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,72%">
+        <GradientStop Offset="0" Color="#E5F7F8"/>
+        <GradientStop Offset="0.26" Color="#F5F2E7"/>
+        <GradientStop Offset="0.54" Color="#F9F1E9"/>
+        <GradientStop Offset="0.78" Color="#F7F3E5"/>
+        <GradientStop Offset="1" Color="#E8F6F8"/>
+      </LinearGradientBrush>
+    </Grid.Background>
+    <Grid Name="MenuBar" ColumnDefinitions="Auto,Auto,*" Margin="5,0,10,0">
+      <Menu Name="Menus" Background="Transparent" VerticalAlignment="Center" />
+      <StackPanel Name="QuickTools" Grid.Column="1" Orientation="Horizontal"
+                  VerticalAlignment="Center" Spacing="4" Margin="10,0,0,0"/>
+      <Button Name="CollapseButton" Grid.Column="2" Classes="flat" HorizontalAlignment="Right"
+              Width="30" Height="26" VerticalAlignment="Center" ToolTip.Tip="收合或展開工具列"/>
+    </Grid>
+    <Border Name="RibbonBorder" Grid.Row="1" Background="#DFFFFDF9" BorderBrush="#197F817C" BorderThickness="0,1">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Name="Ribbon" Orientation="Horizontal" Height="105" Margin="5,0,8,0"/>
+      </ScrollViewer>
+    </Border>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+      <Grid Name="WorkArea" ClipToBounds="True">
+        <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+          <Grid Name="PaperHost" Margin="7">
+          </Grid>
+        </ScrollViewer>
+        <Grid Name="Rail" HorizontalAlignment="Left" VerticalAlignment="Center"
+              RowDefinitions="*,*" Width="40" Margin="12,0,0,0"/>
+      </Grid>
+      <Border Grid.Column="1" Name="LayerPanel" IsVisible="False" Width="202" Margin="0,10,10,10" Padding="12"
+              CornerRadius="8" Background="#F8FCFCFA" BorderBrush="#CAD6D9" BorderThickness="1">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <TextBlock Text="圖層" FontSize="15" FontWeight="SemiBold" Margin="3,2,0,14"/>
+          <ScrollViewer Grid.Row="1"><StackPanel Name="LayerList" Spacing="5"/></ScrollViewer>
+          <StackPanel Grid.Row="2" Name="LayerCommands" Orientation="Horizontal" Spacing="6" Margin="0,10,0,0"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Name="StatusBar" Grid.Row="3" Height="36" Background="#55F7FBFB" BorderBrush="#207F8585" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="9,0,9,0">
+        <StackPanel Name="Coordinates" Orientation="Horizontal" Width="117" Spacing="8" VerticalAlignment="Center"/>
+        <StackPanel Name="SelectionStatus" Grid.Column="1" Width="120" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center"/>
+        <StackPanel Name="CanvasStatus" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"/>
+        <TextBlock Name="Notice" Grid.Column="3" FontSize="11" Foreground="#536166" Margin="12,0"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <StackPanel Grid.Column="4" Name="ZoomControls" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

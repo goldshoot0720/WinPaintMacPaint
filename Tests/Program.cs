@@ -1,0 +1,157 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using MiniPaint;
+using MiniPaint.Drawing;
+using MiniPaint.UI;
+using SkiaSharp;
+
+internal static class Program
+{
+    private static void Check(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
+        Console.WriteLine($"PASS {label}");
+    }
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        using var doc = PaintDocument.Blank(64, 32);
+        doc.AddLayer();
+        var dots = doc.Active.Pixels.Copy();
+        dots.SetPixel(12, 10, SKColors.Blue);
+        Check(PaintTools.Flood(dots, 0, 0, SKColors.Red) && dots.GetPixel(12, 10) == SKColors.Blue &&
+            dots.GetPixel(63, 31) == SKColors.Red, "flood fill preserves region boundaries");
+        doc.ReplaceActive(dots);
+        doc.MarkSaved();
+        doc.ToggleLayer(1);
+        using (var flat = doc.Flatten(SKColors.Transparent))
+            Check(flat.GetPixel(3, 3) == SKColors.White, "hidden layer is excluded");
+        doc.Undo();
+        Check(!doc.Dirty && doc.Layers[1].Visible, "undo restores the saved revision");
+        doc.Redo();
+        Check(doc.Dirty && !doc.Layers[1].Visible, "redo restores visibility");
+        using var file = new MemoryStream();
+        PaintFiles.Write(doc, file, "layers.wpaint"); file.Position = 0;
+        using var loaded = PaintFiles.Read(file, "layers.wpaint");
+        Check(loaded.Layers.Count == 2 && !loaded.Active.Visible && loaded.ActiveIndex == 1 &&
+            loaded.Active.Pixels.GetPixel(12, 10) == SKColors.Blue, "project retains layers and their pixels");
+        doc.Undo();
+        foreach (var ext in new[] { "png", "jpg" })
+        {
+            using var output = new MemoryStream();
+            PaintFiles.Write(doc, output, $"image.{ext}");
+            output.Position = 0;
+            using var roundTrip = PaintFiles.Read(output, $"image.{ext}");
+            var c = roundTrip.Active.Pixels.GetPixel(2, 2);
+            Check(roundTrip.Width == 64 && roundTrip.Height == 32 && c.Red > 220 && c.Blue < 30, $"{ext} round trip");
+        }
+        foreach (var format in ImageFormat.All)
+        {
+            using var output = new MemoryStream();
+            var name = "format" + format.Extensions[0];
+            PaintFiles.Write(doc, output, name, format);
+            if (format.Bits > 0)
+                Check(BitConverter.ToUInt16(output.ToArray(), 28) == format.Bits, $"BMP header {format.Bits} bpp");
+            output.Position = 0;
+            using var restored = PaintFiles.Read(output, name);
+            Check(restored.Width == doc.Width && restored.Height == doc.Height, $"open saved {format.Picker.Name}");
+        }
+        foreach (var shape in PaintTools.Shapes)
+        {
+            using var bitmap = PaintDocument.Bitmap(42, 32, SKColors.White);
+            using var canvas = new SKCanvas(bitmap);
+            using var paint = new SKPaint { Color = SKColors.Blue, StrokeWidth = 3, Style = SKPaintStyle.Stroke };
+            PaintTools.DrawShape(canvas, shape.Tool, new(4, 6), new(37, 27), paint, false);
+            Check(bitmap.Pixels.Any(c => c == SKColors.Blue), $"render {shape.Tool}");
+        }
+
+        AppBuilder.Configure<App>().UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+            .SetupWithoutStarting();
+        var window = new MainWindow { WindowState = WindowState.Normal, Width = 1360, Height = 860 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var paper = window.GetVisualDescendants().OfType<PaintSurface>().Single();
+        var origin = paper.TranslatePoint(new Point(5, 5), window)!.Value;
+        Check(origin.X > 50 && origin.Y > 100 && paper.Zoom > .8, "canvas is centered below the ribbon");
+        if (args.Length == 1)
+        {
+            using var capture = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Window capture failed");
+            capture.Save(args[0]);
+        }
+        Point At(double x, double y) => origin + new Vector(x * paper.Zoom, y * paper.Zoom);
+        void Stroke(Point from, Point to)
+        {
+            window.MouseDown(from, MouseButton.Left);
+            window.MouseMove(to);
+            window.MouseUp(to, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+        }
+        void Keypress(PhysicalKey key, RawInputModifiers mods = RawInputModifiers.None)
+        {
+            window.KeyPressQwerty(key, mods);
+            window.KeyReleaseQwerty(key, mods);
+        }
+        var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        Stroke(At(20, 30), At(80, 30));
+        Check(window.Title!.StartsWith('*'), "pointer stroke changes document");
+        Keypress(PhysicalKey.Z, mod);
+        Check(!window.Title!.StartsWith('*'), "keyboard undo restores blank document");
+        Keypress(PhysicalKey.Z, mod | RawInputModifiers.Shift);
+        Check(window.Title!.StartsWith('*'), "keyboard redo restores stroke");
+        Keypress(PhysicalKey.M);
+        Stroke(At(10, 10), At(95, 55));
+        Check(paper.Selection is { Width: > 80, Height: > 40 }, "rectangular selection follows the pointer");
+        var first = paper.Selection!.Value;
+        Stroke(At(35, 25), At(60, 45));
+        Check(paper.Selection!.Value.Left > first.Left, "dragging a selection moves it");
+        Keypress(PhysicalKey.Z, mod);
+        Keypress(PhysicalKey.Z, mod);
+        Check(!window.Title!.StartsWith('*'), "selection move and stroke are independently undoable");
+        // Headless clipboard is isolated from the user's desktop clipboard.
+        using var png = new MemoryStream();
+        using var imported = PaintDocument.Blank(1200, 700);
+        PaintFiles.Write(imported, png, "test.png");
+        png.Position = 0;
+        var clipboardBitmap = new Avalonia.Media.Imaging.Bitmap(png);
+        Avalonia.Input.Platform.ClipboardExtensions.SetBitmapAsync(window.Clipboard!, clipboardBitmap).GetAwaiter().GetResult();
+        Keypress(PhysicalKey.V, mod);
+        Dispatcher.UIThread.RunJobs();
+        Check(paper.Selection is { Width: 1200, Height: 700 } && window.Title!.StartsWith('*'),
+            "paste shortcut imports bitmap and expands canvas");
+        Keypress(PhysicalKey.C, mod);
+        Dispatcher.UIThread.RunJobs();
+        Keypress(PhysicalKey.V, mod);
+        Dispatcher.UIThread.RunJobs();
+        Check(paper.Selection is { Width: 1200, Height: 700 }, "copy and paste retain bitmap dimensions");
+        Keypress(PhysicalKey.Z, mod);
+        Keypress(PhysicalKey.Z, mod);
+        Check(!window.Title!.StartsWith('*'), "undo restores original canvas and layers after paste");
+        var sizeText = window.FindControl<StackPanel>("CanvasStatus")!.Children.OfType<TextBlock>().Single();
+        Point corner = paper.TranslatePoint(new Point(paper.Width - 2.5, paper.Height - 2.5), window)!.Value;
+        var smaller = corner - new Vector(100 * paper.Zoom, 50 * paper.Zoom);
+        window.MouseDown(corner, MouseButton.Left);
+        window.MouseMove(smaller);
+        Check(sizeText.Text == "1052 × 598 像素", "size indicator tracks handle during drag");
+        window.MouseUp(smaller, MouseButton.Left);
+        Check(sizeText.Text == "1052 × 598 像素" && window.Title!.StartsWith('*'), "handle changes document dimensions");
+        Keypress(PhysicalKey.Z, mod);
+        Check(sizeText.Text == "1152 × 648 像素", "undo restores original pixel dimensions");
+        foreach (var kind in Enum.GetValues<BrushKind>())
+        {
+            using var bitmap = PaintDocument.Bitmap(64,40, SKColors.Transparent);
+            using var canvas = new SKCanvas(bitmap);
+            using var path = new SKPath();
+            path.MoveTo(5,20); path.LineTo(55,20);
+            using var paint = new SKPaint { Color = SKColors.Black, StrokeWidth = 12, Style = SKPaintStyle.Stroke };
+            BrushStrokes.Draw(canvas, kind, path, paint);
+            Check(bitmap.Pixels.Any(p => p.Alpha > 0), $"paint {kind}");
+        }
+        window.Close();
+    }
+}

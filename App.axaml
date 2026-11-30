@@ -1,0 +1,42 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MiniPaint.App" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <Color x:Key="SystemAccentColor">#087AC2</Color>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="Microsoft JhengHei UI, PingFang TC, Noto Sans CJK TC, sans-serif" />
+      <Setter Property="Foreground" Value="#242B30" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.flat:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#120E4061" />
+      <Setter Property="BorderBrush" Value="#240E4061" />
+    </Style>
+    <Style Selector="Button.flat.selected">
+      <Setter Property="Background" Value="#EAF4FE" />
+      <Setter Property="BorderBrush" Value="#1177BF" />
+    </Style>
+    <Style Selector="Button.flat:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Opacity" Value="0.36" />
+    </Style>
+    <Style Selector="Slider /template/ Thumb">
+      <Setter Property="BorderThickness" Value="4" />
+      <Setter Property="BorderBrush" Value="White" />
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+  </Application.Styles>
+</Application>
