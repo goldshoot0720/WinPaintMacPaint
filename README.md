@@ -36,4 +36,4 @@ dotnet run --project MiniPaint.csproj
 dotnet run --project Tests/MiniPaint.Smoke.csproj -c Release
 ```
 
-推送形如 `v1.0.0` 的版本標籤後，GitHub Actions 會在各平台執行測試、封裝桌面程式，再建立包含 SHA-256 校驗檔的 Release。
+更新 `MiniPaint.csproj` 的 `<Version>` 並推送至 `main` 後，GitHub Actions 會在各平台執行測試、封裝桌面程式，再建立對應的版本標籤及包含 SHA-256 校驗檔的 Release。也可以直接推送形如 `v1.0.2` 的版本標籤來發佈。
