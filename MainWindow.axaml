@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="MiniPaint.MainWindow" Width="1360" Height="860" MinWidth="600" MinHeight="430"
-        Title="未命名 - 小畫家" Icon="/Assets/Paint.ico" WindowState="Maximized" FontSize="13">
+        x:Class="MiniPaint.MainWindow" Width="960" Height="600" MinWidth="600" MinHeight="430"
+        Title="未命名 - 小畫家" Icon="/Assets/Paint.ico" WindowStartupLocation="CenterScreen" FontSize="13">
   <Window.Resources>
     <GridLength x:Key="SliderPreContentMargin">6</GridLength>
     <GridLength x:Key="SliderPostContentMargin">6</GridLength>

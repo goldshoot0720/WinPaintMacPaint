@@ -74,8 +74,13 @@ internal static class Program
         AppBuilder.Configure<App>().UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             .SetupWithoutStarting();
-        var window = new MainWindow { WindowState = WindowState.Normal, Width = 1360, Height = 860 };
+        var window = new MainWindow();
         window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Check(window.WindowState == WindowState.Normal && window.ClientSize == new Size(960, 600),
+            "main window opens at its normal drawing size");
+        window.Width = 1360;
+        window.Height = 860;
         Dispatcher.UIThread.RunJobs();
         var paper = window.GetVisualDescendants().OfType<PaintSurface>().Single();
         var origin = paper.TranslatePoint(new Point(5, 5), window)!.Value;
