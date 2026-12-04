@@ -94,9 +94,11 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         published = Path(tmp) / "publish"
+        mac_options = ["-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
+                       "-p:EnableCompressionInSingleFile=true"] if system == "osx" else []
         run("dotnet", "publish", "MiniPaint.csproj", "-c", "Release", "-r", args.rid,
             "--self-contained", "true", "-p:DebugType=None", "-p:DebugSymbols=false",
-            f"-p:Version={args.version}", "-o", published)
+            *mac_options, f"-p:Version={args.version}", "-o", published)
         name = f"MiniPaint-{args.version}-{args.rid}"
         if system == "win":
             package_windows(published, output, name)

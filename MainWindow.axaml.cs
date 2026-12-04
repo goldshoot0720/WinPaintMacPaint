@@ -13,10 +13,11 @@ namespace MiniPaint;
 
 public partial class MainWindow : Window
 {
+    private const double DefaultZoom = 0.5;
     private PaintDocument document = PaintDocument.Blank();
     private readonly PaintSurface paper;
     private IStorageFile? currentFile;
-    private bool busy, closingApproved, fitMode = true;
+    private bool busy, closingApproved, fitMode;
     private static readonly FilePickerFileType ProjectType = new("小畫家專案") { Patterns = ["*.wpaint"] };
     private ImageFormat? savedFormat;
 
@@ -36,6 +37,7 @@ public partial class MainWindow : Window
         WorkArea.PointerEntered += (_, _) => { if (autoHide) RibbonBorder.IsVisible = false; };
         BuildRail();
         BuildStatus();
+        SetZoom(DefaultZoom);
         paper.PositionChanged += (x, y) => coords.Text = $"{x}, {y} 像素";
         paper.PointerExited += (_, _) => coords.Text = "";
         paper.SelectionChanged += RefreshSelection;
@@ -64,7 +66,7 @@ public partial class MainWindow : Window
         Closing += OnClosing;
         Closed += (_, _) => { paper.Dispose(); document.Dispose(); currentFile?.Dispose(); };
         Refresh();
-        Opened += (_, _) => { Fit(); paper.Focus(); };
+        Opened += (_, _) => paper.Focus();
     }
 
     private void Refresh()
@@ -153,8 +155,7 @@ public partial class MainWindow : Window
         paper.SetDocument(next);
         next.Changed += Refresh;
         previous.Dispose();
-        fitMode = true;
-        Fit();
+        SetZoom(DefaultZoom);
         Notice.Text = "";
         Refresh();
     }

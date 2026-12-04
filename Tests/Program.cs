@@ -79,10 +79,23 @@ internal static class Program
         Dispatcher.UIThread.RunJobs();
         Check(window.WindowState == WindowState.Normal && window.ClientSize == new Size(960, 600),
             "main window opens at its normal drawing size");
+        var paper = window.GetVisualDescendants().OfType<PaintSurface>().Single();
+        var zoomControls = window.FindControl<StackPanel>("ZoomControls")!;
+        Check(paper.Zoom == 0.5 && zoomControls.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "50%")
+            && zoomControls.Children.OfType<Slider>().Single().Value == -1, "canvas and zoom controls start at 50%");
         window.Width = 1360;
         window.Height = 860;
         Dispatcher.UIThread.RunJobs();
-        var paper = window.GetVisualDescendants().OfType<PaintSurface>().Single();
+        Check(paper.Zoom == 0.5, "resizing the window preserves the default zoom");
+        var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        Keypress(PhysicalKey.Digit0, mod);
+        Check(paper.Zoom == 1, "actual size sets the zoom to 100%");
+        Keypress(PhysicalKey.N, mod);
+        Dispatcher.UIThread.RunJobs();
+        Check(paper.Zoom == 0.5, "a new document resets the zoom to 50%");
+        var fitButton = zoomControls.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "符合視窗大小");
+        fitButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
         var origin = paper.TranslatePoint(new Point(5, 5), window)!.Value;
         Check(origin.X > 50 && origin.Y > 100 && paper.Zoom > .8, "canvas is centered below the ribbon");
         if (args.Length == 1)
@@ -103,7 +116,6 @@ internal static class Program
             window.KeyPressQwerty(key, mods);
             window.KeyReleaseQwerty(key, mods);
         }
-        var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
         var ribbonButtons = window.FindControl<StackPanel>("Ribbon")!.GetVisualDescendants().OfType<Button>().ToList();
         foreach (var shape in PaintTools.Shapes)
         {
